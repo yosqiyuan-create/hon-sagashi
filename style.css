@@ -132,6 +132,3 @@ input[type="search"]:focus { outline: 2px solid var(--brand); outline-offset: 1p
 .gtab.active{background:#1f4e79;border-color:#1f4e79;color:#fff}
 .gtabs[hidden]{display:none}
 
-.tags{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.donetag{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;border-radius:999px;color:var(--brand-text);background:var(--ok)}
-.item.checked{border-left:4px solid var(--ok)}

@@ -125,3 +125,9 @@ input[type="search"]:focus { outline: 2px solid var(--brand); outline-offset: 1p
 }
 .error .btn { color: var(--err); border-color: var(--err); background: transparent; }
 [hidden] { display: none !important; }
+
+.gtabs{display:flex;gap:6px;margin:0 0 10px}
+.gtab{flex:1;min-height:44px;padding:6px 4px;border:1px solid var(--line,#d5dbe3);border-radius:10px;background:var(--card,#fff);color:inherit;font:inherit;font-size:13px;line-height:1.25;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gtab b{font-size:15px}
+.gtab.active{background:#1f4e79;border-color:#1f4e79;color:#fff}
+.gtabs[hidden]{display:none}

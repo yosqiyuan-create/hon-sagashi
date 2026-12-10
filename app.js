@@ -59,6 +59,8 @@
   var token = 0;
   var failed = false;
   var loading = false;
+  var activeGroup = 'home';
+  var firstLoad = false;
 
   function setStatus(t) { $('status').textContent = t; }
 
@@ -80,28 +82,42 @@
     ul.innerHTML = '';
     $('note').hidden = true;
     $('btnMore').hidden = true;
+    $('groupTabs').hidden = true;
     if (!current) return;
-    var items = current.items;
+    var all = current.items;
+    var counts = searcher.groupCounts(current);
+    // タブ（グループ）。件数つき
+    var tabs = '';
+    L.GROUPS.forEach(function (g) {
+      tabs += '<button type="button" role="tab" class="gtab' + (g.id === activeGroup ? ' active' : '') + '" data-group="' + g.id +
+        '" aria-selected="' + (g.id === activeGroup) + '">' + esc(g.label) + '<b>' + counts[g.id] + '</b></button>';
+    });
+    $('groupTabs').innerHTML = tabs;
+    $('groupTabs').hidden = !(all.length || counts.home || counts.library || counts.none);
+    var items = [];
+    all.forEach(function (it, i) { if (L.groupOf(it.availability) === activeGroup) items.push([it, i]); });
     var html = '';
-    items.forEach(function (it, i) {
+    items.forEach(function (p) {
+      var it = p[0];
       html += '<li class="card item' + (it.availability === 'library_only' ? ' dim' : '') + '">' +
         badge(it.availability) +
         '<h3>' + esc(it.title) + '</h3>' +
         '<div class="meta">' + esc(metaLine(it)) + '</div>' +
         '<div class="foot">' +
         (it.ndl_url ? '<a href="' + esc(it.ndl_url) + '" target="_blank" rel="noopener">資料ページを開く</a>' : '<span></span>') +
-        checkBtn(it, i) + '</div></li>';
+        checkBtn(it, p[1]) + '</div></li>';
     });
     ul.innerHTML = html;
+    var total = counts.home + counts.library + counts.none;
     if (loading) setStatus('検索中…');
-    else if (failed) setStatus(items.length ? '一部の結果のみ表示しています（エラーの内容は上に表示）' : '');
-    else if (!items.length) setStatus('見つかりませんでした');
-    else setStatus('全' + current.total + '件中 ' + items.length + '件を表示');
+    else if (failed) setStatus(all.length ? '一部の結果のみ表示しています（エラーの内容は上に表示）' : '');
+    else if (!all.length) setStatus('見つかりませんでした');
+    else setStatus('全' + total + '件中 ' + all.length + '件を読み込み済み');
     var notes = [];
-    if (current.fallback && items.length) notes.push('公開範囲で絞り込めなかったため、公開範囲は「不明」です。資料ページで確認してください。');
-    if (items.some(function (x) { return x.availability === 'personal'; })) notes.push('※「個人送信」には図書館送信のみの資料も含まれます。資料ページで個人送信の可否を確認してください。');
+    if (current.fallback && all.length) notes.push('公開範囲で絞り込めなかったため、公開範囲は「不明」です。資料ページで確認してください。');
+    if (items.some(function (p) { return p[0].availability === 'personal'; })) notes.push('※「個人送信」には図書館送信のみの資料も含まれます。資料ページで個人送信の可否を確認してください。');
     if (notes.length) { $('note').textContent = notes.join(' '); $('note').hidden = false; }
-    $('btnMore').hidden = loading || !searcher.hasMore(current) || !items.length;
+    $('btnMore').hidden = loading || !all.length || !searcher.hasMoreIn(current, activeGroup);
   }
 
   function setBusy(b) {
@@ -120,18 +136,35 @@
     } catch (err) {
       if (my === token) { failed = true; showError(err); }
     } finally {
-      if (my === token) { setBusy(false); renderResults(); }
+      if (my === token) {
+        setBusy(false);
+        if (firstLoad) { // 最初の検索では、結果のあるグループを開く
+          firstLoad = false;
+          var c = searcher.groupCounts(current);
+          var has = {}; current.items.forEach(function (it) { has[L.groupOf(it.availability)] = 1; });
+          if (!has.home) { var g = ['library', 'none'].filter(function (x) { return has[x]; })[0]; if (g) activeGroup = g; }
+        }
+        renderResults();
+      }
     }
   }
 
   $('searchForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    var title = $('inTitle').value, creator = $('inCreator').value;
-    if (!title.trim() && !creator.trim()) { setStatus('タイトルか著者を入力してください'); return; }
+    var title = $('inTitle').value, creator = $('inCreator').value, any = $('inAny').value;
+    if (!title.trim() && !creator.trim() && !any.trim()) { setStatus('書名・著者名・キーワードのどれかを入力してください'); return; }
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     hideError();
-    current = searcher.start({ title: title, creator: creator });
+    current = searcher.start({ title: title, creator: creator, any: any });
+    activeGroup = 'home';
+    firstLoad = true;
     runSearch(false);
+  });
+  $('groupTabs').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button.gtab') : null;
+    if (!b) return;
+    activeGroup = b.getAttribute('data-group');
+    renderResults();
   });
   $('btnMore').addEventListener('click', function () { if (current && !loading) runSearch(true); });
 
@@ -156,18 +189,20 @@
     box.innerHTML = '';
     $('listStatus').textContent = books.length ? (books.length + '冊') : 'チェックした本はありません';
     var html = '';
-    L.AVAILABILITY_ORDER.forEach(function (av) {
+    L.GROUPS.forEach(function (g) {
       var group = [];
-      books.forEach(function (b, i) { if (b.availability === av) group.push([b, i]); });
-      if (!group.length) return;
-      html += '<section class="group"><h2>' + esc(L.AVAILABILITY[av].label) + '（' + group.length + '）</h2><ul class="list">';
-      group.forEach(function (g) {
-        var b = g[0];
+      L.AVAILABILITY_ORDER.forEach(function (av) {
+        if (g.members.indexOf(av) === -1) return;
+        books.forEach(function (b, i) { if (b.availability === av) group.push([b, i]); });
+      });
+      html += '<section class="group"><h2>' + esc(g.label) + '（' + group.length + '）</h2><ul class="list">';
+      group.forEach(function (p) {
+        var b = p[0], av = b.availability;
         html += '<li class="card item' + (av === 'library_only' ? ' dim' : '') + '">' + badge(av) +
           '<h3>' + esc(b.title) + '</h3><div class="meta">' + esc(metaLine(b)) + '</div>' +
           '<div class="foot">' +
           (b.ndl_url ? '<a href="' + esc(b.ndl_url) + '" target="_blank" rel="noopener">資料ページを開く</a>' : '<span></span>') +
-          '<button type="button" class="btn small delbtn" data-index="' + g[1] + '">削除</button></div></li>';
+          '<button type="button" class="btn small delbtn" data-index="' + p[1] + '">削除</button></div></li>';
       });
       html += '</ul></section>';
     });

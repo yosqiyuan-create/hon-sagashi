@@ -37,6 +37,16 @@
     none:         { label: 'デジタル化なし' },
     unknown:      { label: '不明' }
   };
+  // 結果の見せ方：3グループ（混ぜて一覧にしない）
+  var GROUPS = [
+    { id: 'home',    label: '自宅で見れる',       members: ['internet', 'personal'] },
+    { id: 'library', label: '国会図書館内のみ',   members: ['library_only'] },
+    { id: 'none',    label: 'デジタル化なし',     members: ['none', 'unknown'] }
+  ];
+  function groupOf(av) {
+    for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].members.indexOf(av) !== -1) return GROUPS[i].id;
+    return 'none';
+  }
   var AVAILABILITY_ORDER = ['personal', 'internet', 'unknown', 'library_only', 'none'];
 
   function isAvailability(v) {
@@ -65,6 +75,7 @@
     function add(k, v) { if (v !== undefined && v !== null && String(v) !== '') q.push(k + '=' + encodeURIComponent(String(v))); }
     add('title', p.title);
     add('creator', p.creator);
+    add('any', p.any);
     add('dpid', p.dpid);                 // 複数値は半角スペース区切り（OR）
     add('mediatype', p.mediatype === undefined ? MEDIATYPE : p.mediatype);
     add('cnt', p.cnt === undefined ? PAGE_SIZE : p.cnt);
@@ -181,7 +192,7 @@
 
     function newState(query) {
       return {
-        query: { title: clean(query.title), creator: clean(query.creator) },
+        query: { title: clean(query.title), creator: clean(query.creator), any: clean(query.any) },
         ranges: RANGES.map(newRange),
         items: [],
         seen: {},
@@ -195,7 +206,7 @@
       for (var i = 0; i < state.ranges.length; i++) {
         var r = state.ranges[i];
         if (r.done) continue;
-        var page = await get({ title: state.query.title, creator: state.query.creator, dpid: r.dpid, idx: r.next, cnt: PAGE_SIZE });
+        var page = await get({ title: state.query.title, creator: state.query.creator, any: state.query.any, dpid: r.dpid, idx: r.next, cnt: PAGE_SIZE });
         r.total = page.total;
         for (var k = 0; k < page.items.length; k++) {
           var it = page.items[k];
@@ -228,7 +239,19 @@
       return state.ranges.some(function (r) { return !r.done; });
     }
 
+    function hasMoreIn(state, groupId) {
+      return state.ranges.some(function (r) { return !r.done && groupOf(r.availability) === groupId; });
+    }
+    /** グループごとの該当件数（APIが返した総数。まだ調べていない範囲は読み込み済みの件数） */
+    function groupCounts(state) {
+      var c = { home: 0, library: 0, none: 0 };
+      state.ranges.forEach(function (r) { c[groupOf(r.availability)] += (r.total || 0); });
+      return c;
+    }
+
     return {
+      hasMoreIn: hasMoreIn,
+      groupCounts: groupCounts,
       start: function (query) { return newState(query); },
       loadMore: loadMore,
       hasMore: hasMore,
@@ -330,7 +353,7 @@
   return {
     APP_ID: APP_ID, VERSION: VERSION, FORMAT_VERSION: FORMAT_VERSION,
     API_URL: API_URL, MEDIATYPE: MEDIATYPE, PAGE_SIZE: PAGE_SIZE, MAX_IDX: MAX_IDX, MIN_INTERVAL_MS: MIN_INTERVAL_MS,
-    RANGES: RANGES, AVAILABILITY: AVAILABILITY, AVAILABILITY_ORDER: AVAILABILITY_ORDER,
+    RANGES: RANGES, GROUPS: GROUPS, groupOf: groupOf, AVAILABILITY: AVAILABILITY, AVAILABILITY_ORDER: AVAILABILITY_ORDER,
     isAvailability: isAvailability, ApiError: ApiError, describeError: describeError,
     buildUrl: buildUrl, parseOpenSearch: parseOpenSearch, extractPidUrl: extractPidUrl,
     createSearcher: createSearcher,

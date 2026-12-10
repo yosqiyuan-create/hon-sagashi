@@ -9,7 +9,7 @@
   'use strict';
 
   var APP_ID = 'hon-sagashi';
-  var VERSION = '1.0.2';
+  var VERSION = '1.0.3';
   var FORMAT_VERSION = 1; // Mac版「国会図書館」が読むJSONの形式番号
 
   // 国立国会図書館サーチ OpenSearch（公式・無料・APIキー不要）
@@ -17,8 +17,8 @@
   var MEDIATYPE = 'digital';   // 資料形態＝デジタル（デジタルコレクション）
   var PAGE_SIZE = 20;          // 1回に取得する件数
   var MAX_IDX = 500;           // 仕様上、501件目以降は取得できない
-  var MIN_INTERVAL_MS = 2000;  // 相手サーバーに負荷をかけないための、リクエスト間隔（最低2秒）
-  var RETRY_429_WAIT_MS = 10000, RETRY_429_MAX = 3;   // HTTP 429：10秒待って自動で再試行、最大3回
+  var MIN_INTERVAL_MS = 3000;  // 相手サーバーに負荷をかけないための、リクエスト間隔（最低3秒）
+  var RETRY_429_WAIT_MS = 60000, RETRY_429_MAX = 2;   // HTTP 429：行列を止めて60秒間は何も投げず、自動で再開。最大2回待つ
   var RETRY_NET_WAIT_MS = 5000;                        // 通信失敗：5秒待って1回だけ再試行
 
   // 公開範囲。仕様書 附録3「コレクションコード・Access Rights一覧」のコードで絞り込んで振り分ける
@@ -164,6 +164,7 @@
     var last = 0;
     var queue = Promise.resolve();            // APIへのリクエストは同時に1つだけ（直列）
     var onStatus = opts.onStatus || function () {};
+    var cache = {};                           // 同じ検索条件の結果は、アプリを開いている間は使い回す
 
     async function spaced() {                 // 前のリクエストから最低 MIN_INTERVAL_MS 空ける（再試行にも適用）
       var wait = last + MIN_INTERVAL_MS - now();
@@ -193,12 +194,16 @@
         if (res.status === 429) {
           if (n429 < RETRY_429_MAX) {
             n429++;
-            onStatus('サーバーが混雑しています。10秒後に自動で再試行します（' + n429 + '/' + RETRY_429_MAX + '回目）');
-            await sleep(RETRY_429_WAIT_MS);
+            // 完全停止：この間は何も投げない（待ち行列は直列なので、他のリクエストも止まる）。残り秒数を表示する
+            for (var left = Math.ceil(RETRY_429_WAIT_MS / 1000); left > 0; left--) {
+              onStatus('サーバーが混雑しています。あと' + left + '秒で自動で再開します');
+              await sleep(1000);
+            }
+            last = now();
             continue;
           }
           throw ApiError('サーバーが混雑しています（HTTP 429）。時間をおいてからもう一度検索してください',
-            '10秒おきに' + RETRY_429_MAX + '回、自動で再試行しましたが、制限が解けませんでした。\n要求先: ' + url + '\n応答の先頭: ' + clean(body).slice(0, 300));
+            '60秒待つ再開を' + RETRY_429_MAX + '回行いましたが、制限が解けませんでした。\n要求先: ' + url + '\n応答の先頭: ' + clean(body).slice(0, 300));
         }
         if (!res.ok) {
           throw ApiError('サーバーがエラーを返しました（HTTP ' + res.status + '）',
@@ -286,7 +291,13 @@
     return {
       hasMoreIn: hasMoreIn,
       groupCounts: groupCounts,
-      start: function (query) { return newState(query); },
+      start: function (query) {
+        var st = newState(query);
+        var key = JSON.stringify([st.query.title, st.query.creator, st.query.any]);
+        if (!cache[key]) cache[key] = st;
+        return cache[key];
+      },
+      clearCache: function () { cache = {}; },
       loadMore: loadMore,
       hasMore: hasMore,
       get: get

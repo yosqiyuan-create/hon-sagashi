@@ -167,6 +167,7 @@
     hideError();
     current = searcher.start({ title: title, creator: creator, any: any });
     activeGroup = 'home';
+    if (current.started) { renderResults(); return; }   // 同じ条件の検索は取り直さず、保持した結果を出す
     firstLoad = true;
     runSearch(false);
   });
@@ -312,6 +313,7 @@
         var ks = await caches.keys();
         await Promise.all(ks.map(function (k) { return caches.delete(k); }));
       }
+      searcher.clearCache(); // 更新のときだけ、保持した検索結果を捨てる
       await Promise.all(SHELL.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () {}); }));
     } catch (e) { showError(e); }
     location.reload();

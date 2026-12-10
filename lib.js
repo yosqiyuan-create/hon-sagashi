@@ -9,7 +9,7 @@
   'use strict';
 
   var APP_ID = 'hon-sagashi';
-  var VERSION = '1.0.5';
+  var VERSION = '1.0.6';
   var FORMAT_VERSION = 1; // Mac版「国会図書館」が読むJSONの形式番号
 
   // 国立国会図書館サーチ OpenSearch（公式・無料・APIキー不要）

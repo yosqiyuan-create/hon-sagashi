@@ -1,6 +1,6 @@
 /* 本探し by Urushihara - sw.js（オフラインでも画面が開くようにするための最小のService Worker） */
 'use strict';
-const VERSION = '1.0.5';
+const VERSION = '1.0.6';
 const CACHE = 'hon-sagashi-v' + VERSION;
 const SHELL = ['./', 'index.html', 'style.css', 'lib.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];

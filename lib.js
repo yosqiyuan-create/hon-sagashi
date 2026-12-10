@@ -9,7 +9,7 @@
   'use strict';
 
   var APP_ID = 'hon-sagashi';
-  var VERSION = '1.0.1';
+  var VERSION = '1.0.2';
   var FORMAT_VERSION = 1; // Mac版「国会図書館」が読むJSONの形式番号
 
   // 国立国会図書館サーチ OpenSearch（公式・無料・APIキー不要）
@@ -17,7 +17,9 @@
   var MEDIATYPE = 'digital';   // 資料形態＝デジタル（デジタルコレクション）
   var PAGE_SIZE = 20;          // 1回に取得する件数
   var MAX_IDX = 500;           // 仕様上、501件目以降は取得できない
-  var MIN_INTERVAL_MS = 800;   // 相手サーバーに負荷をかけないための、リクエスト間隔
+  var MIN_INTERVAL_MS = 2000;  // 相手サーバーに負荷をかけないための、リクエスト間隔（最低2秒）
+  var RETRY_429_WAIT_MS = 10000, RETRY_429_MAX = 3;   // HTTP 429：10秒待って自動で再試行、最大3回
+  var RETRY_NET_WAIT_MS = 5000;                        // 通信失敗：5秒待って1回だけ再試行
 
   // 公開範囲。仕様書 附録3「コレクションコード・Access Rights一覧」のコードで絞り込んで振り分ける
   //   ARinternet = インターネット公開
@@ -160,30 +162,62 @@
     var sleep = opts.sleep || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     var now = opts.now || Date.now;
     var last = 0;
+    var queue = Promise.resolve();            // APIへのリクエストは同時に1つだけ（直列）
+    var onStatus = opts.onStatus || function () {};
 
-    async function get(params) {
-      var url = buildUrl(params);
+    async function spaced() {                 // 前のリクエストから最低 MIN_INTERVAL_MS 空ける（再試行にも適用）
       var wait = last + MIN_INTERVAL_MS - now();
       if (wait > 0) await sleep(wait);
-      last = now();
-      var res;
-      try {
-        res = await fetchFn(url);
-      } catch (e) {
-        throw ApiError('通信に失敗しました（電波・ネットワーク、またはブラウザの制限（CORS）の可能性があります）',
-          '要求先: ' + url + '\n元のエラー: ' + (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : e));
+    }
+
+    async function request(params) {
+      var url = buildUrl(params);
+      var n429 = 0, netRetried = false;
+      for (;;) {
+        await spaced();
+        var res = null, netErr = null;
+        try { res = await fetchFn(url); } catch (e) { netErr = e; }
+        if (netErr) {
+          last = now();
+          if (!netRetried) {
+            netRetried = true;
+            onStatus('通信に失敗しました。5秒後に自動で再試行します');
+            await sleep(RETRY_NET_WAIT_MS);
+            continue;
+          }
+          throw ApiError('通信に失敗しました（電波・ネットワーク、またはブラウザの制限（CORS）の可能性があります）',
+            '要求先: ' + url + '\n元のエラー: ' + (netErr && netErr.name ? netErr.name + ': ' : '') + (netErr && netErr.message ? netErr.message : netErr));
+        }
+        var body = await res.text();
+        last = now();
+        if (res.status === 429) {
+          if (n429 < RETRY_429_MAX) {
+            n429++;
+            onStatus('サーバーが混雑しています。10秒後に自動で再試行します（' + n429 + '/' + RETRY_429_MAX + '回目）');
+            await sleep(RETRY_429_WAIT_MS);
+            continue;
+          }
+          throw ApiError('サーバーが混雑しています（HTTP 429）。時間をおいてからもう一度検索してください',
+            '10秒おきに' + RETRY_429_MAX + '回、自動で再試行しましたが、制限が解けませんでした。\n要求先: ' + url + '\n応答の先頭: ' + clean(body).slice(0, 300));
+        }
+        if (!res.ok) {
+          throw ApiError('サーバーがエラーを返しました（HTTP ' + res.status + '）',
+            '要求先: ' + url + '\n応答の先頭: ' + clean(body).slice(0, 300));
+        }
+        onStatus('');
+        try {
+          return parseOpenSearch(body, Parser);
+        } catch (e) {
+          if (e && e.name === 'ApiError') e.details = '要求先: ' + url + '\n' + e.details;
+          throw e;
+        }
       }
-      var body = await res.text();
-      if (!res.ok) {
-        throw ApiError('サーバーがエラーを返しました（HTTP ' + res.status + '）',
-          '要求先: ' + url + '\n応答の先頭: ' + clean(body).slice(0, 300));
-      }
-      try {
-        return parseOpenSearch(body, Parser);
-      } catch (e) {
-        if (e && e.name === 'ApiError') e.details = '要求先: ' + url + '\n' + e.details;
-        throw e;
-      }
+    }
+
+    function get(params) {                    // 順番待ち。失敗しても後続は止めない
+      var p = queue.then(function () { return request(params); });
+      queue = p.catch(function () {});
+      return p;
     }
 
     function newRange(r) {
@@ -353,7 +387,7 @@
   return {
     APP_ID: APP_ID, VERSION: VERSION, FORMAT_VERSION: FORMAT_VERSION,
     API_URL: API_URL, MEDIATYPE: MEDIATYPE, PAGE_SIZE: PAGE_SIZE, MAX_IDX: MAX_IDX, MIN_INTERVAL_MS: MIN_INTERVAL_MS,
-    RANGES: RANGES, GROUPS: GROUPS, groupOf: groupOf, AVAILABILITY: AVAILABILITY, AVAILABILITY_ORDER: AVAILABILITY_ORDER,
+    RETRY_429_WAIT_MS: RETRY_429_WAIT_MS, RETRY_429_MAX: RETRY_429_MAX, RETRY_NET_WAIT_MS: RETRY_NET_WAIT_MS, RANGES: RANGES, GROUPS: GROUPS, groupOf: groupOf, AVAILABILITY: AVAILABILITY, AVAILABILITY_ORDER: AVAILABILITY_ORDER,
     isAvailability: isAvailability, ApiError: ApiError, describeError: describeError,
     buildUrl: buildUrl, parseOpenSearch: parseOpenSearch, extractPidUrl: extractPidUrl,
     createSearcher: createSearcher,

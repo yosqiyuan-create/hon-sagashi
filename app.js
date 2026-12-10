@@ -54,7 +54,10 @@
   }
 
   // ---------------------------------------------------------------- 検索
-  var searcher = L.createSearcher({ fetch: function (u) { return fetch(u); }, DOMParser: window.DOMParser });
+  var searcher = L.createSearcher({
+    fetch: function (u) { return fetch(u); }, DOMParser: window.DOMParser,
+    onStatus: function (m) { if (loading) setStatus(m || '検索中…'); }   // 混雑・再試行の状態を画面に出す
+  });
   var current = null;
   var token = 0;
   var failed = false;

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="app-version" content="1.0.1">
+<meta name="theme-color" content="#1f4e79">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="本探し">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>本探し by Urushihara v1.0.1</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1 id="appTitle">本探し by Urushihara v1.0.1</h1>
+  <button id="btnUpdate" class="btn small ghost" type="button">更新</button>
+</header>
+
+<section id="errorPanel" class="error" role="alert" hidden>
+  <pre id="errorText"></pre>
+  <div class="row">
+    <button id="btnErrCopy" class="btn small" type="button">コピー</button>
+    <button id="btnErrClose" class="btn small ghost" type="button">閉じる</button>
+  </div>
+</section>
+
+<main>
+  <section id="viewSearch" class="view">
+    <form id="searchForm" class="card form" autocomplete="off">
+      <label class="field"><span>タイトル</span>
+        <input id="inTitle" type="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" placeholder="">
+      </label>
+      <label class="field"><span>著者</span>
+        <input id="inCreator" type="search" enterkeyhint="search" autocapitalize="off" autocorrect="off" placeholder="">
+      </label>
+      <button id="btnSearch" class="btn primary" type="submit">検索</button>
+    </form>
+    <p id="status" class="status" aria-live="polite"></p>
+    <p id="note" class="note" hidden></p>
+    <ul id="results" class="list"></ul>
+    <button id="btnMore" class="btn wide" type="button" hidden>もっと見る</button>
+  </section>
+
+  <section id="viewList" class="view" hidden>
+    <div class="card actions">
+      <button id="btnExport" class="btn primary" type="button">JSON書き出し</button>
+      <button id="btnImport" class="btn" type="button">JSON読み込み</button>
+      <input id="fileImport" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p id="listStatus" class="status" aria-live="polite"></p>
+    <div id="checkList"></div>
+  </section>
+</main>
+
+<nav class="tabs" aria-label="画面の切り替え">
+  <button id="tabSearch" class="tab active" type="button" aria-current="page">検索</button>
+  <button id="tabList" class="tab" type="button">チェック一覧 <span id="count" class="count">0</span></button>
+</nav>
+
+<script src="lib.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

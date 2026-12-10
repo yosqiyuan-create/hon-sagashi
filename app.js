@@ -83,6 +83,7 @@
     $('note').hidden = true;
     $('btnMore').hidden = true;
     $('groupTabs').hidden = true;
+    $('endMsg').hidden = true;
     if (!current) return;
     var all = current.items;
     var counts = searcher.groupCounts(current);
@@ -111,13 +112,19 @@
     var total = counts.home + counts.library + counts.none;
     if (loading) setStatus('検索中…');
     else if (failed) setStatus(all.length ? '一部の結果のみ表示しています（エラーの内容は上に表示）' : '');
-    else if (!all.length) setStatus('見つかりませんでした');
+    else if (!all.length) setStatus('検索結果無し');
     else setStatus('全' + total + '件中 ' + all.length + '件を読み込み済み');
     var notes = [];
     if (current.fallback && all.length) notes.push('公開範囲で絞り込めなかったため、公開範囲は「不明」です。資料ページで確認してください。');
     if (items.some(function (p) { return p[0].availability === 'personal'; })) notes.push('※「個人送信」には図書館送信のみの資料も含まれます。資料ページで個人送信の可否を確認してください。');
     if (notes.length) { $('note').textContent = notes.join(' '); $('note').hidden = false; }
-    $('btnMore').hidden = loading || !all.length || !searcher.hasMoreIn(current, activeGroup);
+    var more = searcher.hasMoreIn(current, activeGroup);
+    $('btnMore').hidden = loading || !all.length || !more;
+    if (!loading && !failed && all.length && !more) {
+      // 押せるのに何も出ない状態にしない：行き止まりを明示する
+      $('endMsg').textContent = items.length ? 'これ以上、検索結果はありません' : '検索結果無し';
+      $('endMsg').hidden = false;
+    }
   }
 
   function setBusy(b) {

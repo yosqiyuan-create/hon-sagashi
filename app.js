@@ -160,8 +160,7 @@
     }
   }
 
-  $('searchForm').addEventListener('submit', function (e) {
-    e.preventDefault();
+  function doSearch() {
     var title = $('inTitle').value, creator = $('inCreator').value, any = $('inAny').value;
     if (!title.trim() && !creator.trim() && !any.trim()) { setStatus('書名・著者名・キーワードのどれかを入力してください'); return; }
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -171,6 +170,15 @@
     if (current.started) { renderResults(); return; }   // 同じ条件の検索は取り直さず、保持した結果を出す
     firstLoad = true;
     runSearch(false);
+  }
+  $('btnSearch').addEventListener('click', doSearch);
+  // Enterキーで検索。ただし変換中（IMEの確定のEnter）では検索しない
+  ['inTitle', 'inCreator', 'inAny'].forEach(function (id) {
+    $(id).addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      doSearch();
+    });
   });
   $('groupTabs').addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('button.gtab') : null;

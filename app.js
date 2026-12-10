@@ -74,6 +74,9 @@
     var a = L.AVAILABILITY[av] || L.AVAILABILITY.unknown;
     return '<span class="badge ' + esc(av) + '">' + esc(a.label) + (av === 'personal' ? '※' : '') + '</span>';
   }
+  function doneTag(on) {
+    return on ? '<span class="donetag">✔ チェック済み</span>' : '';
+  }
   function checkBtn(item, index) {
     var on = findBook(item) !== -1;
     return '<button type="button" class="btn small checkbtn' + (on ? ' on' : '') + '" data-index="' + index + '" aria-pressed="' + on + '">' +
@@ -103,8 +106,9 @@
     var html = '';
     items.forEach(function (p) {
       var it = p[0];
-      html += '<li class="card item' + (it.availability === 'library_only' ? ' dim' : '') + '">' +
-        badge(it.availability) +
+      var on = findBook(it) !== -1;
+      html += '<li class="card item' + (it.availability === 'library_only' ? ' dim' : '') + (on ? ' checked' : '') + '">' +
+        '<div class="tags">' + badge(it.availability) + '<span class="donewrap">' + doneTag(on) + '</span></div>' +
         '<h3>' + esc(it.title) + '</h3>' +
         '<div class="meta">' + esc(metaLine(it)) + '</div>' +
         '<div class="foot">' +
@@ -192,6 +196,9 @@
     btn.classList.toggle('on', on);
     btn.setAttribute('aria-pressed', String(on));
     btn.textContent = on ? '✔ チェック済み' : '☆ チェック';
+    var li = btn.closest('li');
+    if (li) { li.classList.toggle('checked', on); li.querySelector('.donewrap').innerHTML = doneTag(on); }
+    updateCount();
   });
 
   // ---------------------------------------------------------------- チェック一覧
@@ -295,7 +302,7 @@
     $('tabSearch').classList.toggle('active', !list);
     $('tabList').classList.toggle('active', list);
     if (list) { $('tabList').setAttribute('aria-current', 'page'); $('tabSearch').removeAttribute('aria-current'); renderList(); }
-    else { $('tabSearch').setAttribute('aria-current', 'page'); $('tabList').removeAttribute('aria-current'); }
+    else { $('tabSearch').setAttribute('aria-current', 'page'); $('tabList').removeAttribute('aria-current'); if (current) renderResults(); }
     window.scrollTo(0, 0);
   }
   $('tabSearch').addEventListener('click', function () { show('search'); });

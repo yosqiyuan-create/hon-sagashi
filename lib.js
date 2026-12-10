@@ -9,7 +9,7 @@
   'use strict';
 
   var APP_ID = 'hon-sagashi';
-  var VERSION = '1.0.3';
+  var VERSION = '1.0.4';
   var FORMAT_VERSION = 1; // Mac版「国会図書館」が読むJSONの形式番号
 
   // 国立国会図書館サーチ OpenSearch（公式・無料・APIキー不要）
@@ -331,7 +331,8 @@
   }
 
   function bookKey(b) {
-    return b.ndl_url || (b.title + '|' + b.creator);
+    // 同じ本かどうかはURLで判定。URLが無いときだけ 書名＋著者＋出版年 が全部一致した場合に同じ本とする
+    return b.ndl_url ? 'u:' + b.ndl_url : 't:' + [b.title, b.creator, b.year].join('|');
   }
 
   /** Mac版「国会図書館」が読むJSON（形式は本探しの指示書で確定）。キーの順序も固定。 */

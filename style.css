@@ -132,3 +132,5 @@ input[type="text"]:focus { outline: 2px solid var(--brand); outline-offset: 1px;
 .gtab.active{background:#1f4e79;border-color:#1f4e79;color:#fff}
 .gtabs[hidden]{display:none}
 
+
+.btn.stop{color:#fff;background:#b3261e;border-color:#b3261e;margin:0 0 10px}

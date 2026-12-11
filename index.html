@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="1.0.7">
+<meta name="app-version" content="1.0.8">
 <meta name="theme-color" content="#1f4e79">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="本探し">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>本探し by Urushihara v1.0.7</title>
+<title>本探し by Urushihara v1.0.8</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
@@ -17,7 +17,7 @@
 </head>
 <body>
 <header class="top">
-  <h1 id="appTitle">本探し by Urushihara v1.0.7</h1>
+  <h1 id="appTitle">本探し by Urushihara v1.0.8</h1>
   <button id="btnUpdate" class="btn small ghost" type="button">更新</button>
 </header>
 
@@ -44,6 +44,7 @@
       <button id="btnSearch" class="btn primary" type="button">検索</button>
     </div>
     <p id="status" class="status" aria-live="polite"></p>
+    <button id="btnStop" class="btn wide stop" type="button" hidden>ストップ</button>
     <div id="groupTabs" class="gtabs" role="tablist" hidden></div>
     <p id="note" class="note" hidden></p>
     <ul id="results" class="list"></ul>

@@ -55,7 +55,7 @@
 
   // ---------------------------------------------------------------- 検索
   var searcher = L.createSearcher({
-    fetch: function (u) { return fetch(u); }, DOMParser: window.DOMParser,
+    fetch: function (u, signal) { return signal ? fetch(u, { signal: signal }) : fetch(u); }, DOMParser: window.DOMParser,
     onStatus: function (m) { if (loading) setStatus(m || '検索中…'); }   // 混雑・再試行の状態を画面に出す
   });
   var current = null;
@@ -116,6 +116,7 @@
     var total = counts.home + counts.library + counts.none;
     if (loading) setStatus('検索中…');
     else if (failed) setStatus(all.length ? '一部の結果のみ表示しています（エラーの内容は上に表示）' : '');
+    else if (stopped) setStatus(all.length ? '検索を止めました（' + all.length + '件を読み込み済み）' : '検索を止めました');
     else if (!all.length) setStatus('検索結果無し');
     else setStatus('全' + total + '件中 ' + all.length + '件を読み込み済み');
     var notes = [];
@@ -124,15 +125,17 @@
     if (notes.length) { $('note').textContent = notes.join(' '); $('note').hidden = false; }
     var more = searcher.hasMoreIn(current, activeGroup);
     $('btnMore').hidden = loading || !all.length || !more;
-    if (!loading && !failed && all.length && !more) {
+    if (!loading && !failed && !stopped && all.length && !more) {
       // 押せるのに何も出ない状態にしない：行き止まりを明示する
       $('endMsg').textContent = items.length ? 'これ以上、検索結果はありません' : '検索結果無し';
       $('endMsg').hidden = false;
     }
   }
 
+  var stopped = false;
   function setBusy(b) {
     loading = b;
+    $('btnStop').hidden = !b;
     $('btnSearch').disabled = b;
     $('btnMore').disabled = b;
   }
@@ -140,12 +143,16 @@
   async function runSearch(more) {
     var my = ++token;
     failed = false;
+    stopped = false;
     setBusy(true);
     renderResults();
     try {
       await searcher.loadMore(current);
     } catch (err) {
-      if (my === token) { failed = true; showError(err); }
+      if (my === token) {
+        if (err && err.name === 'StopError') stopped = true;   // 自分で止めた：正常終了（エラーは出さない）
+        else { failed = true; showError(err); }
+      }
     } finally {
       if (my === token) {
         setBusy(false);
@@ -172,6 +179,7 @@
     runSearch(false);
   }
   $('btnSearch').addEventListener('click', doSearch);
+  $('btnStop').addEventListener('click', function () { if (loading) searcher.stop(); });
   // Enterキーで検索。ただし変換中（IMEの確定のEnter）では検索しない
   ['inTitle', 'inCreator', 'inAny'].forEach(function (id) {
     $(id).addEventListener('keydown', function (e) {

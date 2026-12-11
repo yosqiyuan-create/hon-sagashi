@@ -9,7 +9,7 @@
   'use strict';
 
   var APP_ID = 'hon-sagashi';
-  var VERSION = '1.0.7';
+  var VERSION = '1.0.8';
   var FORMAT_VERSION = 1; // Mac版「国会図書館」が読むJSONの形式番号
 
   // 国立国会図書館サーチ OpenSearch（公式・無料・APIキー不要）
@@ -165,39 +165,61 @@
     var queue = Promise.resolve();            // APIへのリクエストは同時に1つだけ（直列）
     var onStatus = opts.onStatus || function () {};
     var cache = {};                           // 同じ検索条件の結果は、アプリを開いている間は使い回す
+    // ストップ：押されたら、通信中・待ち時間中を問わず、すぐ止める
+    var stopGen = 0, stopP, stopRej, ctl = null;
+    function StopError() { var e = new Error('検索を止めました'); e.name = 'StopError'; return e; }
+    function newStopP() { stopP = new Promise(function (_, r) { stopRej = r; }); stopP.catch(function () {}); }
+    newStopP();
+    function check(gen) { if (gen !== stopGen) throw StopError(); }
+    async function csleep(ms, gen) {          // 止められる待ち時間
+      check(gen);
+      await Promise.race([sleep(ms), stopP]);
+      check(gen);
+    }
+    function stop() {
+      stopGen++;
+      if (ctl) { try { ctl.abort(); } catch (e) { /* 無視 */ } ctl = null; }
+      stopRej(StopError());
+      newStopP();
+    }
 
-    async function spaced() {                 // 前のリクエストから最低 MIN_INTERVAL_MS 空ける（再試行にも適用）
+    async function spaced(gen) {              // 前のリクエストから最低 MIN_INTERVAL_MS 空ける（再試行にも適用）
       var wait = last + MIN_INTERVAL_MS - now();
-      if (wait > 0) await sleep(wait);
+      if (wait > 0) await csleep(wait, gen);
     }
 
     async function request(params) {
       var url = buildUrl(params);
       var n429 = 0, netRetried = false;
+      var gen = stopGen;
       for (;;) {
-        await spaced();
+        await spaced(gen);
         var res = null, netErr = null;
-        try { res = await fetchFn(url); } catch (e) { netErr = e; }
+        ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        try { res = await Promise.race([fetchFn(url, ctl ? ctl.signal : undefined), stopP]); } catch (e) { netErr = e; }
+        ctl = null;
+        check(gen);
         if (netErr) {
           last = now();
           if (!netRetried) {
             netRetried = true;
             onStatus('通信に失敗しました。5秒後に自動で再試行します');
-            await sleep(RETRY_NET_WAIT_MS);
+            await csleep(RETRY_NET_WAIT_MS, gen);
             continue;
           }
           throw ApiError('通信に失敗しました（電波・ネットワーク、またはブラウザの制限（CORS）の可能性があります）',
             '要求先: ' + url + '\n元のエラー: ' + (netErr && netErr.name ? netErr.name + ': ' : '') + (netErr && netErr.message ? netErr.message : netErr));
         }
-        var body = await res.text();
+        var body = await Promise.race([res.text(), stopP]);
         last = now();
+        check(gen);
         if (res.status === 429) {
           if (n429 < RETRY_429_MAX) {
             n429++;
             // 完全停止：この間は何も投げない（待ち行列は直列なので、他のリクエストも止まる）。残り秒数を表示する
             for (var left = Math.ceil(RETRY_429_WAIT_MS / 1000); left > 0; left--) {
               onStatus('サーバーが混雑しています。あと' + left + '秒で自動で再開します');
-              await sleep(1000);
+              await csleep(1000, gen);
             }
             last = now();
             continue;
@@ -298,6 +320,7 @@
         return cache[key];
       },
       clearCache: function () { cache = {}; },
+      stop: stop,
       loadMore: loadMore,
       hasMore: hasMore,
       get: get
